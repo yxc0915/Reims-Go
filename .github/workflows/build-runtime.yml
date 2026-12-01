@@ -1,6 +1,6 @@
 name: Build Portable Runtime (Alpha)
 
-# Daily: build the newest steelbrain/reims-vgpu commit with the patch queue
+# Daily: build the newest runtime fork commit with the dependency patch queue
 # (patches/series.txt) and publish it as a GitHub prerelease = the alpha
 # channel (portable-runtime-spec.md section 6). Never publishes stable:
 # promotion needs a real-host smoke test and a person (AGENTS.md rule 6).
@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       upstream_commit:
-        description: "steelbrain/reims-vgpu commit (empty = upstream default branch HEAD)"
+        description: "Reims vGPU fork commit (empty = runtime branch HEAD)"
         required: false
         default: ""
       publish:
@@ -31,7 +31,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  UPSTREAM_URL: https://github.com/steelbrain/reims-vgpu.git
+  UPSTREAM_URL: https://github.com/yxc0915/reims-vgpu.git
+  UPSTREAM_BRANCH: codex/intel-vm-suspend
   KEEP_ALPHAS: "7" # unpromoted alpha prereleases kept; older ones are deleted
 
 jobs:
@@ -49,8 +50,9 @@ jobs:
           REBUILD: ${{ inputs.rebuild }}
         run: |
           set -euo pipefail
-          git clone -q --filter=blob:none --no-checkout "$UPSTREAM_URL" up
+          git clone -q --filter=blob:none --no-checkout --single-branch --branch "$UPSTREAM_BRANCH" "$UPSTREAM_URL" up
           commit="$(git -C up rev-parse --verify "${WANT:-HEAD}^{commit}")"
+          git -C up cat-file -e "$commit:reims-go-runtime.json"
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
           # Already published (alpha or stable) under any short-hash length or -pN revision?
           max_rev=0
@@ -115,7 +117,7 @@ jobs:
             mingw-w64-clang-x86_64-mesa mingw-w64-clang-x86_64-vulkan-loader
             mingw-w64-clang-x86_64-python mingw-w64-clang-x86_64-python-pip
 
-      - name: Check out upstream and apply the patch queue
+      - name: Check out the runtime forks and apply dependency patches
         id: patches
         shell: pwsh
         run: |
@@ -125,7 +127,7 @@ jobs:
           # The runner's git defaults to core.autocrlf=true; LF patches need an LF
           # checkout (upstream also rewrites CRLF files to LF, install-ctl.sh).
           git config --global core.autocrlf false
-          git clone -q $env:UPSTREAM_URL $work
+          git clone -q --single-branch --branch $env:UPSTREAM_BRANCH $env:UPSTREAM_URL $work
           if ($LASTEXITCODE) { throw 'clone failed' }
           git -C $work checkout -q '${{ needs.resolve.outputs.commit }}'
           if ($LASTEXITCODE) { throw 'checkout failed' }
@@ -240,7 +242,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           & ./scripts/check-runtime-alpha.ps1 `
             -OutDir (Join-Path $env:RUNNER_TEMP 'releases') `
-            -Commit $env:RELEASE_ID -RequireSlim `
+            -Commit $env:RELEASE_ID -RequireSlim -RequiredCapability vm-suspend `
             -Zstd (Join-Path '${{ steps.msys2.outputs.msys2-location }}' 'usr\bin\zstd.exe') `
             -AppliedPatches @($env:APPLIED_PATCHES -split ',' | Where-Object { $_ })
 
@@ -263,13 +265,14 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $c = $env:RELEASE_ID
           $short = $env:SHORT_COMMIT
+          $sourceRepo = $env:UPSTREAM_URL -replace '\.git$', ''
           $dir = Join-Path $env:RUNNER_TEMP 'releases'
           $assets = @("reims-runtime-win-x64-$c.tar.zst", "reims-runtime-src-$c.tar.zst", "reims-runtime-msys2-src-$c.tar.zst", "reims-runtime-symbols-$c.tar.zst", 'SHA256SUMS.txt') |
             ForEach-Object { Join-Path $dir $_ }
           $applied = if ($env:APPLIED_PATCHES) { ($env:APPLIED_PATCHES -split ',' | ForEach-Object { "- ``$_``" }) -join "`n" } else { '- (none)' }
           $merged = if ($env:MERGED) { "`n`nAlready upstream, skipped (retire from patches/): $env:MERGED" } else { '' }
           $notes = @"
-          **Alpha** runtime (``$c``), built automatically from upstream [steelbrain/reims-vgpu@$short](https://github.com/steelbrain/reims-vgpu/commit/${{ needs.resolve.outputs.commit }}).
+          **Alpha** runtime (``$c``), built from [the Reims vGPU fork@$short]($sourceRepo/commit/${{ needs.resolve.outputs.commit }}).
 
           Not smoke-tested on a real host. It becomes stable only after ``scripts/smoke-runtime.ps1`` passes on a real Windows host and a person approves (portable-runtime-spec.md section 6).
 

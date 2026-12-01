@@ -26,6 +26,7 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$Zstd,
     [string[]]$AppliedPatches = @(),
+    [string]$RequiredCapability = '',
     [switch]$RequireSlim,
     # Only for checking packages built before the 2026-11-28 rename ("candidate").
     [string]$ExpectChannel = 'alpha',
@@ -84,6 +85,7 @@ try {
     if ($m.commit -ne $Commit) { throw "manifest commit is $($m.commit), expected $Commit" }
     if ($m.channel -ne $ExpectChannel) { throw "manifest channel is $($m.channel), expected $ExpectChannel" }
     if ($m.source_package -ne $names.source) { throw "manifest source_package is $($m.source_package), expected $($names.source)" }
+    if ($RequiredCapability -and $RequiredCapability -notin $m.capabilities) { throw "manifest lacks capability $RequiredCapability" }
     $files = @(Get-ChildItem -LiteralPath $root -Recurse -File)
     if ($m.file_count -ne $files.Count) { throw "manifest file_count is $($m.file_count), actual $($files.Count)" }
     $rawBytes = [int64](($files | Measure-Object Length -Sum).Sum)

@@ -29,7 +29,7 @@
 
 .EXAMPLE
     pwsh -File scripts/pack-runtime.ps1 -Channel alpha
-    pwsh -File scripts/pack-runtime.ps1 -Patches reims-vgpu-snapshot-replay.patch,metal2vulkan-snapshot-replay.patch,qemu-whpx-win10-compat.patch
+    pwsh -File scripts/pack-runtime.ps1 -Patches reims-util-parallel-offline-download.patch,metal2vulkan-snapshot-replay.patch
 #>
 [CmdletBinding(PositionalBinding = $false)]
 param(
@@ -111,6 +111,13 @@ function New-TarZst([string]$parent, [string]$name, [string]$archive) {
 }
 
 # ── 1. Inputs and provenance ─────────────────────────────────
+function Get-GitHubSource([string]$Url, [string]$Fallback) {
+    if ($Url -match '^(?:https://(?:[^/@]+@)?github\.com/|git@github\.com:)([\w.-]+/[\w.-]+?)(?:\.git)?/?$') {
+        return "https://github.com/$($Matches[1])"
+    }
+    return "https://github.com/$Fallback"
+}
+
 $ctlExe  = Join-Path $CargoBin 'reims-ctl.exe'
 $utilExe = Join-Path $CargoBin 'reims-util.exe'
 $qemuExe = Join-Path $QemuDir 'bin\qemu-system-x86_64.exe'
@@ -123,6 +130,15 @@ $fullCommit  = (git -C $ReimsRepo rev-parse HEAD).Trim()
 $id          = if ($ReleaseId -and $ReleaseId.Trim()) { $ReleaseId.Trim() } else { $commit }
 $qemuRepo    = Join-Path $ReimsRepo 'vendor\qemu'
 $qemuCommit  = (git -C $qemuRepo rev-parse HEAD).Trim()
+$reimsOrigin = git -C $ReimsRepo config --get remote.origin.url 2>$null
+$qemuOrigin = git -C $ReimsRepo config --file .gitmodules --get submodule.vendor/qemu.url
+$reimsSource = Get-GitHubSource $reimsOrigin 'steelbrain/reims-vgpu'
+$qemuSource = Get-GitHubSource $qemuOrigin 'steelbrain/qemu-reims-vgpu'
+$capabilities = @()
+$runtimeFeatures = Join-Path $ReimsRepo 'reims-go-runtime.json'
+if (Test-Path -LiteralPath $runtimeFeatures) {
+    $capabilities = @((Get-Content -Raw -LiteralPath $runtimeFeatures | ConvertFrom-Json).capabilities)
+}
 
 # reims-util's pinned commit is a constant in reims-ctl (crates/reims-ctl/src/reims_util.rs, REV).
 $utilSrc = Get-Content -Raw -LiteralPath (Join-Path $ReimsRepo 'crates\reims-ctl\src\reims_util.rs')
@@ -480,15 +496,15 @@ Write-Utf8 "$srcDir\README.md" @"
 
 Corresponding source for the binaries in ``$bundleName.tar.zst``.
 
-| Directory | Upstream | Commit |
+| Directory | Source repository | Commit |
 | :-- | :-- | :-- |
-| ``reims-vgpu-$commit/`` | https://github.com/steelbrain/reims-vgpu | ``$fullCommit`` |
-| ``reims-vgpu-$commit/vendor/qemu/`` | https://github.com/steelbrain/qemu-reims-vgpu | ``$qemuCommit`` |
+| ``reims-vgpu-$commit/`` | $reimsSource | ``$fullCommit`` |
+| ``reims-vgpu-$commit/vendor/qemu/`` | $qemuSource | ``$qemuCommit`` |
 | ``reims-util-$($utilCommit.Substring(0, 7))/`` | https://github.com/steelbrain/reims-util | ``$utilCommit`` |
 | ``metal2vulkan-$($m2vCommit.Substring(0, 7))/`` | https://github.com/steelbrain/metal2vulkan | ``$m2vCommit`` |
 
-The trees are pristine upstream. The binaries were built after applying the
-patches in ``patches/``:
+The archive exports the commits above. Apply the patches in ``patches/``
+before compiling:
 
     cd reims-vgpu-$commit
 $((($patchSpecs | Where-Object { $_.Target -eq 'reims-vgpu' } | ForEach-Object { "    git apply ../patches/$($_.Name)" }) -join "`n"))
@@ -513,13 +529,15 @@ $manifest = [ordered]@{
     schema_version     = 2
     name               = $bundleName
     platform           = 'windows-x86_64'
-    upstream_repo      = 'https://github.com/steelbrain/reims-vgpu'
+    upstream_repo      = $reimsSource
     commit             = $id
     full_commit        = $fullCommit
+    vendor_qemu_repo   = $qemuSource
     vendor_qemu_commit = $qemuCommit
     util_commit        = $utilCommit
     metal2vulkan_commit = $m2vCommit
     patches            = $patchEntries
+    capabilities       = $capabilities
     channel            = $Channel
     source_package     = "$srcName.tar.zst"
     symbols_package    = "$symbolsName.tar.zst"

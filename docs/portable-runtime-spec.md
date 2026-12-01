@@ -77,7 +77,7 @@ reims-runtime-<commit>/
 运行 `pwsh -File scripts/pack-runtime.ps1 -Channel alpha` 一次产出以下发布附件：
 1. `reims-runtime-win-x64-<commit>.tar.zst`（运行时主体）
 2. `reims-runtime-symbols-<commit>.tar.zst`（独立调试符号包）
-3. `reims-runtime-src-<commit>.tar.zst`（上游源码 + 补丁原文 + 重建说明）
+3. `reims-runtime-src-<commit>.tar.zst`（运行时源码、依赖补丁和重建说明）
 4. `reims-runtime-msys2-src-<commit>.tar.zst`（MSYS2 copyleft DLL 源码包，由 [`scripts/pack-msys2-sources.ps1`](../scripts/pack-msys2-sources.ps1) 生成）
 5. `SHA256SUMS.txt`（覆盖上述压缩包的统一校验清单）
 
@@ -85,10 +85,10 @@ reims-runtime-<commit>/
 
 ### 3.2 每日 CI 构建
 [`.github/workflows/build-runtime.yml`](../.github/workflows/build-runtime.yml) 每日定时（也支持手动指定 commit）在 `windows-latest`（MSYS2 CLANG64）执行：
-1. 读取上游默认分支 `HEAD`；若已存在 `runtime-<commit>` Release（不论 `alpha` 或 `stable`）则跳过。
-2. 由 [`scripts/apply-patch-series.ps1`](../scripts/apply-patch-series.ps1) 按 [`patches/series.txt`](../patches/series.txt) 顺序打补丁：可正常应用的直接应用；已合入上游的自动跳过并开 Issue 提醒退役；遇到冲突则中止构建。
+1. 读取 Reims vGPU fork 的运行时分支，并检出其中固定的 QEMU fork 提交。若该 Reims vGPU 提交已有运行时 Release，则跳过。
+2. 按 [`patches/series.txt`](../patches/series.txt) 顺序为固定的依赖版本应用补丁。已合入上游的补丁会跳过并报告，遇到冲突时中止构建。
 3. 执行上游 `scripts/install-ctl.sh --yes` 编译，调用 `scripts/pack-runtime.ps1 -Channel alpha` 打包。
-4. 运行 [`scripts/check-runtime-alpha.ps1`](../scripts/check-runtime-alpha.ps1) 校验 5 个附件、`SHA256SUMS.txt`、`manifest.json` 哈希一致、许可证齐全，以及在不含 MSYS2 的纯净 `PATH` 下验证 vGPU 设备枚举、CLI 版本与 `qcow2` 创建读取。
+4. 运行 [`scripts/check-runtime-alpha.ps1`](../scripts/check-runtime-alpha.ps1) 校验附件哈希、许可证、挂起能力声明，以及在不含 MSYS2 的 `PATH` 下验证 vGPU 设备枚举、CLI 版本和 `qcow2` 创建读取。
 5. 通过后发布为 GitHub 预发布（`alpha`），并自动清理超过保留上限（最近 7 个）的旧 `alpha` 预发布；正式版不受影响。
 
 > **CI 边界**：GitHub 托管的 Windows Server runner 不提供 WHPX，也无法复现 Windows 10 兼容性问题。CI 只验证可编译与控制面基本可用，实际能否启动 macOS 桌面必须经过第 5 节的真机冒烟。
@@ -100,11 +100,11 @@ reims-runtime-<commit>/
 
 ## 4. 补丁队列
 
-本仓库不维护长期 fork，所有尚未合入上游的最小兼容性补丁统一维护在 [`patches/`](../patches/)。补丁清单、作用对象、上游化进展与退役检查表见：
+Reims vGPU 和 QEMU 的修改由各自的运行时 fork 维护。客户端仓库在 [`patches/`](../patches/) 维护其他运行时依赖的补丁。源码和补丁入口如下。
 - 机器清单：[`patches/series.txt`](../patches/series.txt)
 - 维护文档：[`patches/README.md`](../patches/README.md)
 
-运行时包的 `manifest.json` 必须如实列出所有实际应用的补丁与哈希，带补丁的构建不得标注为纯上游版本。
+运行时包的 `manifest.json` 记录源码仓库、提交、运行时能力及打包时应用的依赖补丁和哈希。
 
 ---
 

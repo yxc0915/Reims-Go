@@ -37,8 +37,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  UPSTREAM_URL: https://github.com/yxc0915/reims-vgpu.git
-  UPSTREAM_BRANCH: codex/intel-vm-suspend
+  UPSTREAM_URL: https://github.com/reims-go/reims-vgpu.git
+  UPSTREAM_BRANCH: intel-vm-suspend
 
 jobs:
   resolve:

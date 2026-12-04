@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Nwflower/reims-go/internal/atomicfile"
 	"github.com/Nwflower/reims-go/internal/host"
 	"github.com/Nwflower/reims-go/internal/plugin"
 )
@@ -19,6 +20,8 @@ import (
 const (
 	// BuiltinReimsMacOSDriverID is the default driver for all unmarked/existing VMs.
 	BuiltinReimsMacOSDriverID = "builtin.driver.reims-macos"
+	// BuiltinStambhaDriverID is the ARM64 macOS driver's persisted ID.
+	BuiltinStambhaDriverID = "builtin.driver.stambha"
 	// OwnerMarkerFile persists the owning driver ID inside a VM directory.
 	OwnerMarkerFile = ".reims-go-driver"
 )
@@ -322,6 +325,14 @@ func WriteOwnerDriver(vmDir, driverID string) error {
 		return err
 	}
 	return os.WriteFile(filepath.Join(vmDir, OwnerMarkerFile), []byte(strings.TrimSpace(driverID)+"\n"), 0o644)
+}
+
+// WriteVMRecord atomically replaces a driver's local JSON record in its VM directory.
+func WriteVMRecord(vmDir, name string, value any) error {
+	if !filepath.IsLocal(name) || filepath.Base(name) != name || name == "." {
+		return fmt.Errorf("invalid VM record name %q", name)
+	}
+	return atomicfile.WriteJSON(filepath.Join(vmDir, name), value, 0o600)
 }
 
 // HostedReportMaxAge is how long a driver-pushed state counts as fresh; past

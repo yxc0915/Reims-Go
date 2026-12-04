@@ -20,6 +20,8 @@ var ErrNoActiveRuntime = errors.New("no active runtime installed")
 const (
 	// DefaultKind is the built-in macOS vGPU runtime kind.
 	DefaultKind = "reims-vgpu"
+	// StambhaKind is a standalone ARM64 macOS preview runtime.
+	StambhaKind = "stambha-hosted"
 	// DefaultRuntimeAPI is the baseline CLI/output contract version for reims-vgpu.
 	DefaultRuntimeAPI = "1.0.0"
 )

@@ -4,6 +4,8 @@ import '../i18n/domains/settings.gen'
 import { locText, t } from '../i18n'
 import { Locale, SettingProperty, SettingsSchema } from '../types'
 import { NumberField, PopupSelect, Segmented, SetGroup, SetRow, Switch } from '../ui/settings'
+import { Button } from '../ui/controls'
+import { api } from '../wails'
 
 interface Props {
   locale: Locale
@@ -13,6 +15,8 @@ interface Props {
   groupFilter?: string
   onChange: (next: Record<string, unknown>, patch: Record<string, unknown>) => void
   hideGroupHeader?: boolean
+  pathFields?: Readonly<Record<string, string | true>>
+  onPickError?: (error: unknown) => void
 }
 
 const SECRET_MASK = '••••••••'
@@ -20,7 +24,7 @@ const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
 /** Lazy-loaded JSON Schema form renderer supporting x-secret, x-effect, and x-scope. */
 export const SchemaForm: React.FC<Props> = ({
-  locale, schema, values, scopeFilter, groupFilter, onChange, hideGroupHeader,
+  locale, schema, values, scopeFilter, groupFilter, onChange, hideGroupHeader, pathFields, onPickError,
 }) => {
   const propsMap = schema.properties ?? {}
   const keys = (schema['x-order'] && schema['x-order'].length > 0
@@ -130,6 +134,29 @@ export const SchemaForm: React.FC<Props> = ({
               {t(locale, 'pluginClearSecret')}
             </button>
           )}
+        </div>
+      )
+    }
+
+    const pathField = pathFields?.[k]
+    if (pathField !== undefined) {
+      return (
+        <div className="input-group">
+          <input
+            type="text"
+            className="input rg-p-input"
+            aria-label={label}
+            value={String(cur ?? '')}
+            onChange={(e) => setKey(k, e.target.value)}
+          />
+          <Button onClick={async () => {
+            try {
+              const path = pathField === true ? await api.PickDirectory(label) : await api.PickFile(label, pathField)
+              if (path) setKey(k, path)
+            } catch (error) {
+              onPickError?.(error)
+            }
+          }}>{t(locale, 'choose')}</Button>
         </div>
       )
     }

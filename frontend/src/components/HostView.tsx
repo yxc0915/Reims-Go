@@ -5,6 +5,7 @@ import '../i18n/domains/wizard.gen'
 import { I18nKey, t } from '../i18n'
 import { formatBytes, gpuCompatHint, gpuKey, gpuMetaLine, sameGPU } from '../lib/format'
 import { describeHostWHPX } from '../lib/hypervisor'
+import { hasStambhaRuntime, STAMBHA_RUNTIME_KIND } from '../lib/endpoints'
 import { AppState, Locale, StorageBreakdown, Task } from '../types'
 import { Button, IconButton } from '../ui/controls'
 import { api } from '../wails'
@@ -100,7 +101,7 @@ export const HostView: React.FC<Props> = ({ state, locale, onRefresh, onNewVM, o
         </div>
       </header>
 
-      {(state.vms?.length ?? 0) === 0 && host.whpx === 'ready' && !!state.active_runtime && onNewVM && (
+      {(state.vms?.length ?? 0) === 0 && host.whpx === 'ready' && (!!state.active_runtime || hasStambhaRuntime(runtimes)) && onNewVM && (
         <section className="welcome-card">
           <h1>{tr('welcomeTitle')}</h1>
           <p>{tr('welcomeSub')}</p>
@@ -207,38 +208,44 @@ export const HostView: React.FC<Props> = ({ state, locale, onRefresh, onNewVM, o
             onInstall={onInstallRuntime}
             onCancel={onCancelTask}
           />
-          {(runtimes ?? []).filter((rt) => !rt.active).map((rt) => (
-            <div className="row" key={rt.commit}>
-              <div className="row-main">
-                <div className="row-title"><span className="mono">{rt.commit}</span></div>
-                <div className="row-sub">{rt.manifest.qemu_version.replace(/^QEMU emulator version\s*/i, 'QEMU ')}</div>
+          {(runtimes ?? []).filter((rt) => !rt.active).map((rt) => {
+            const stambha = rt.kind === STAMBHA_RUNTIME_KIND
+            const ref = stambha ? STAMBHA_RUNTIME_KIND + '/' + rt.commit : rt.commit
+            return (
+              <div className="row" key={ref}>
+                <div className="row-main">
+                  <div className="row-title"><span className="mono">{stambha ? rt.manifest.name || rt.commit : rt.commit}</span></div>
+                  <div className="row-sub">{rt.manifest.qemu_version?.replace(/^QEMU emulator version\s*/i, 'QEMU ')}</div>
+                </div>
+                <div className="row-right">
+                  {confirmDelete === ref ? (
+                    <>
+                      <Button variant="ghost" disabled={removing === ref} onClick={() => setConfirmDelete('')}>
+                        {tr('cancel')}
+                      </Button>
+                      <Button variant="danger" busy={removing === ref} onClick={() => removeRuntime(ref)}>
+                        {tr('runtimeDeleteConfirm')}
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      {!stambha && (
+                        <Button disabled={removing === ref} onClick={guard(() => api.UseRuntime(rt.commit))}>
+                          {tr('activate')}
+                        </Button>
+                      )}
+                      <IconButton
+                        label={tr('runtimeDelete')}
+                        icon={<Trash size={15} />}
+                        disabled={removing !== ''}
+                        onClick={() => setConfirmDelete(ref)}
+                      />
+                    </>
+                  )}
+                </div>
               </div>
-              <div className="row-right">
-                {confirmDelete === rt.commit ? (
-                  <>
-                    <Button variant="ghost" disabled={removing === rt.commit} onClick={() => setConfirmDelete('')}>
-                      {tr('cancel')}
-                    </Button>
-                    <Button variant="danger" busy={removing === rt.commit} onClick={() => removeRuntime(rt.commit)}>
-                      {tr('runtimeDeleteConfirm')}
-                    </Button>
-                  </>
-                ) : (
-                  <>
-                    <Button disabled={removing === rt.commit} onClick={guard(() => api.UseRuntime(rt.commit))}>
-                      {tr('activate')}
-                    </Button>
-                    <IconButton
-                      label={tr('runtimeDelete')}
-                      icon={<Trash size={15} />}
-                      disabled={removing !== ''}
-                      onClick={() => setConfirmDelete(rt.commit)}
-                    />
-                  </>
-                )}
-              </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
       </section>
 

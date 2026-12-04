@@ -14,7 +14,7 @@ import { ABOUT_ID, HOST_ID, INSTALLERS_ID, PAGE_IDS, PLUGINS_ID, SETTINGS_ID, Si
 import { VMPage } from './components/VMPage'
 import { buildFallbackChain, I18nKey, localeDir, locText, parseAppError, resolveActiveLocale, setPluginLocales, t } from './i18n'
 import { defaultGuestLang, recommendedMemoryGB, recommendedResolution } from './lib/format'
-import { isMacOSDriver, liveVMInfo, splitEndpoints, vmFeatures } from './lib/endpoints'
+import { hasStambhaRuntime, isMacOSDriver, liveVMInfo, splitEndpoints, STAMBHA_DRIVER_ID, vmFeatures } from './lib/endpoints'
 import { resolveFullscreenHotkey } from './lib/fullscreenHotkey'
 import { LogLine, appendLog } from './lib/logs'
 import { macOSMajor } from './macos/macosRelease'
@@ -462,7 +462,8 @@ export const App: React.FC = () => {
   const effectiveState = selectedVM ? (state?.transitions[vmRefKey(selectedVM)] ?? selectedVM.state) : ''
   const pending = selectedVM ? (state?.pending_changes[vmRefKey(selectedVM)] ?? []) : []
   const fixedModeSupported = state?.active_runtime?.manifest.capabilities?.some((c) => c.trim().toLowerCase() === 'display-fixed-mode') ?? false
-  const hostReady = !!state && state.host.whpx === 'ready' && !!state.active_runtime
+  const stambhaAvailable = hasStambhaRuntime(state?.runtimes)
+  const hostReady = !!state && state.host.whpx === 'ready' && (!!state.active_runtime || stambhaAvailable)
   const canSuspend = state?.can_suspend ?? false
   const fullscreenHotkey = state?.config.fullscreen_hotkey_enabled
     ? resolveFullscreenHotkey(state.config.fullscreen_hotkey)
@@ -540,7 +541,7 @@ export const App: React.FC = () => {
   const folderDone = async () => {
     const s = await api.GetState().catch(() => null)
     if (s) setState(s)
-    setSetupStage(s?.active_runtime ? null : 'runtime')
+    setSetupStage(s?.active_runtime || hasStambhaRuntime(s?.runtimes) ? null : 'runtime')
   }
   const showSetup = !!state && (state.needs_setup || setupStage === 'runtime')
   // The data folder opened read-only (internal/dataroot): nothing in it may be
@@ -875,7 +876,7 @@ export const App: React.FC = () => {
   }
 
   const openWizard = () => {
-    if (!state?.active_runtime) {
+    if (!state?.active_runtime && !stambhaAvailable) {
       setSelected(HOST_ID)
       toasts.push({ kind: 'error', title: tr('noRuntimeAlert') })
       return
@@ -1376,6 +1377,7 @@ export const App: React.FC = () => {
             locale={locale}
             host={state.host}
             fixedModeSupported={fixedModeSupported}
+            initialDriverID={!state.active_runtime && stambhaAvailable ? STAMBHA_DRIVER_ID : undefined}
             tasks={Object.values(taskMap)}
             draft={wizardDraft}
             onClose={() => { setShowWizard(false); setWizardDraft(null) }}

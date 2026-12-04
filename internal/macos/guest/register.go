@@ -24,5 +24,8 @@ func Register(reg *plugin.Registry, cb builtin.HostCallbacks, desiredFn func(str
 	if err := reg.Register(Definition(ver, cb, desiredFn(ID, true))); err != nil {
 		return err
 	}
+	if err := reg.Register(stambhaDefinition(ver, cb, desiredFn)); err != nil {
+		return err
+	}
 	return reg.Register(ImagesDefinition(ver, desiredFn(IDImages, true)))
 }

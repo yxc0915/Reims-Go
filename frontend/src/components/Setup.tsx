@@ -8,6 +8,7 @@ import { Button } from '../ui/controls'
 import { PopupSelect } from '../ui/settings'
 import { gpuCompatHint, recommendedMemoryGB, shortGPUName } from '../lib/format'
 import { describeHostWHPX } from '../lib/hypervisor'
+import { hasStambhaRuntime } from '../lib/endpoints'
 import { api } from '../wails'
 import { PluginAppIcon } from './PluginAppIcon'
 import { RuntimeOnline } from './RuntimeOnline'
@@ -200,7 +201,7 @@ const FolderStep: React.FC<StepProps> = ({ locale, locales, state, tr, onLocale,
 }
 
 const RuntimeStep: React.FC<StepProps> = ({ locale, tr, state, runtimeTask, onChannel, onInstallRuntime, onCancelTask, onImportRuntime, onFolderDone, onFinish, onError }) => {
-  const ready = !!state.active_runtime
+  const ready = !!state.active_runtime || hasStambhaRuntime(state.runtimes)
   const { host } = state
   const [enabling, setEnabling] = useState(false)
   const enableWHPX = async () => {

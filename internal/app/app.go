@@ -775,11 +775,16 @@ func (a *App) InstallRuntimeArchive(archivePath string) (*rt.Installed, error) {
 		}
 		return nil, err
 	}
-	a.mu.Lock()
-	a.cfg.ActiveRuntime = inst.Commit
-	_ = a.saveConfigLocked()
-	a.mu.Unlock()
-	a.emitLog("runtime", fmt.Sprintf("Runtime %s installed & activated -> %s", inst.Commit, inst.Dir))
+	if inst.Active {
+		a.mu.Lock()
+		a.cfg.ActiveRuntime = inst.Commit
+		saveErr := a.saveConfigLocked()
+		a.mu.Unlock()
+		if saveErr != nil {
+			return nil, saveErr
+		}
+	}
+	a.emitLog("runtime", fmt.Sprintf("Runtime %s installed -> %s", inst.Commit, inst.Dir))
 	return inst, nil
 }
 

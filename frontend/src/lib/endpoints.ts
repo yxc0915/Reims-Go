@@ -1,9 +1,15 @@
-import type { VMEndpoint, VMInfo, VMListItem } from '../types'
+import type { InstalledRuntime, VMEndpoint, VMInfo, VMListItem } from '../types'
 
 // Guest family, driver capabilities and endpoint ordering for non-macOS guests.
 // Everything here is pure so node:test can load it (scripts/test-endpoints.mjs).
 
 const BUILTIN_MACOS_DRIVER = 'builtin.driver.reims-macos'
+export const STAMBHA_DRIVER_ID = 'builtin.driver.stambha'
+export const STAMBHA_RUNTIME_KIND = 'stambha-hosted'
+
+export function hasStambhaRuntime(runtimes?: InstalledRuntime[] | null): boolean {
+  return runtimes?.some((rt) => rt.kind === STAMBHA_RUNTIME_KIND && rt.manifest.runtime_api === '0.1.0') ?? false
+}
 
 export type GuestFamily = 'macos' | 'linux' | 'windows' | 'android' | ''
 

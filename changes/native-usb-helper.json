@@ -1,0 +1,7 @@
+{
+  "group": "improvements",
+  "order": 0,
+  "authors": ["yxc0915"],
+  "zh": "首次打开「USB 直通（原生）」面板时，插件会自动下载并配置缺少的 Windows USB 助手。",
+  "en": "The Native USB Passthrough panel now downloads and configures the Windows USB helper on first use if needed."
+}

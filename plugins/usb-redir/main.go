@@ -26,14 +26,16 @@ const pluginID = "reimscommunity.usb-redir"
 type platformHost interface {
 	InitInfo() pluginsdk.InitInfo
 	CallHost(context.Context, string, any, any) error
+	StartDownload(context.Context, pluginsdk.DownloadRequest) (string, error)
 	SpawnVMProcess(context.Context, string, string, []string, string, []string) (int, error)
 	IsVMProcessRunning(context.Context, int) (bool, error)
 }
 
 type plugin struct {
-	host platformHost
-	mu   sync.Mutex
-	scan *inventory
+	host  platformHost
+	mu    sync.Mutex
+	scan  *inventory
+	setup helperSetup
 }
 
 type commandArgs struct {
@@ -47,19 +49,21 @@ type settings struct {
 }
 
 type response struct {
-	Path      string     `json:"path"`
-	Ready     bool       `json:"ready"`
-	VMs       []vmEntry  `json:"vms,omitempty"`
-	Devices   []usbEntry `json:"devices,omitempty"`
-	Session   *sessionUI `json:"session,omitempty"`
-	ScanError string     `json:"scan_error,omitempty"`
-	Scanning  bool       `json:"scanning"`
+	Path      string      `json:"path"`
+	Ready     bool        `json:"ready"`
+	VMs       []vmEntry   `json:"vms,omitempty"`
+	Devices   []usbEntry  `json:"devices,omitempty"`
+	Session   *sessionUI  `json:"session,omitempty"`
+	ScanError string      `json:"scan_error,omitempty"`
+	Scanning  bool        `json:"scanning"`
+	Setup     helperSetup `json:"setup"`
 }
 
 func main() {
 	host := pluginsdk.New()
 	p := &plugin{host: host}
 	host.Handle("command/invoke", p.command)
+	host.Handle("download/progress", p.downloadProgress)
 	if err := host.Serve(context.Background()); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -111,7 +115,7 @@ func (p *plugin) command(ctx context.Context, body json.RawMessage) (any, error)
 	if err != nil {
 		return nil, err
 	}
-	result := response{Path: cfg.Path, Ready: toolsErr == nil, Session: session}
+	result := response{Path: cfg.Path, Ready: toolsErr == nil, Session: session, Setup: p.setup}
 	if toolsErr == nil && p.scan != nil && p.scan.root == tools.Root {
 		result.Devices, result.Scanning = p.scan.devices, p.scan.running
 		if p.scan.failed {
@@ -131,9 +135,15 @@ func (p *plugin) command(ctx context.Context, body json.RawMessage) (any, error)
 			p.startScan(tools)
 			result.Scanning = true
 			result.ScanError = ""
+		} else if (session == nil || !session.Active) && !p.setup.busy() {
+			p.startSetup(ctx, data)
+			result.Setup = p.setup
 		}
 		return result, nil
 	case "configure":
+		if p.setup.busy() {
+			return nil, errors.New(p.text("Wait for helper setup to finish.", "请等待助手安装完成。"))
+		}
 		if session != nil && session.Active {
 			return nil, errors.New(p.text("Release the current USB session before changing the helper folder.",
 				"释放当前 USB 会话后再更改助手目录。"))
@@ -148,6 +158,7 @@ func (p *plugin) command(ctx context.Context, body json.RawMessage) (any, error)
 			return nil, err
 		}
 		p.scan = nil
+		p.setup = helperSetup{}
 		return response{Path: cfg.Path, Ready: true, Session: session}, nil
 	case "attach":
 		if session != nil && session.Active {

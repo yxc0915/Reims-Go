@@ -36,7 +36,7 @@
   <div class="line">
     <label class="field">
       <span data-text="folder">Windows USB helper folder</span>
-      <input id="folder" type="text" placeholder="D:\Reims USB Preview\Windows-USB" spellcheck="false">
+      <input id="folder" type="text" spellcheck="false">
     </label>
     <button id="save" data-text="save">Save</button>
   </div>
@@ -47,7 +47,7 @@
     </label>
     <button id="refresh" data-text="refresh">Refresh</button>
   </div>
-  <div class="devices" id="devices" aria-label="USB devices"></div>
+  <div class="devices" id="devices" aria-label="USB devices" aria-live="polite"></div>
   <div id="status" class="status" role="status"></div>
   <p id="feedback" class="feedback" role="alert"></p>
 </main>
@@ -58,7 +58,13 @@
     en: {
       folder: 'Windows USB helper folder', save: 'Save', vm: 'Virtual machine', refresh: 'Refresh',
       devices: 'USB devices', chooseVM: 'Choose a running virtual machine', offline: 'Not running',
-      setFolder: 'Set the folder containing the Windows USB helper.', noDevices: 'No USB devices found.',
+      setFolder: 'Choose the Windows USB helper folder.', noDevices: 'No USB devices found.',
+      downloading: 'Downloading the Windows USB helper from GitHub… {percent}%',
+      installing: 'Verifying and extracting the Windows USB helper…',
+      failed: 'Download failed. Check your GitHub access and retry, or enter the Windows-USB folder above.',
+      canceled: 'Download canceled. Retry or enter the Windows-USB folder above.',
+      install_failed: 'Could not install the helper. Check free space and folder permissions, then retry.',
+      retry: 'Retry',
       scanning: 'Scanning Windows USB devices…',
       notAvailable: 'Unavailable', unnamed: 'USB device', port: 'Port {port}',
       starting: 'Starting helper', replug: 'Reconnect USB device', attaching: 'Connecting to virtual machine',
@@ -73,7 +79,13 @@
     zh: {
       folder: 'Windows USB 助手目录', save: '保存', vm: '虚拟机', refresh: '刷新',
       devices: 'USB 设备', chooseVM: '选择正在运行的虚拟机', offline: '未运行',
-      setFolder: '设置包含 Windows USB 助手的目录。', noDevices: '未发现 USB 设备。',
+      setFolder: '请选择 Windows USB 助手目录。', noDevices: '未发现 USB 设备。',
+      downloading: '正在从 GitHub 下载 Windows USB 助手… {percent}%',
+      installing: '正在校验并解压 Windows USB 助手…',
+      failed: '下载失败。请检查能否访问 GitHub 后重试，或在上方填写本地 Windows-USB 目录。',
+      canceled: '下载已取消。可重试或在上方填写本地 Windows-USB 目录。',
+      install_failed: '助手安装失败。请检查磁盘空间和目录权限后重试。',
+      retry: '重试',
       scanning: '正在扫描 Windows USB 设备…',
       notAvailable: '不可用', unnamed: 'USB 设备', port: '端口 {port}',
       starting: '正在启动助手', replug: '重新插入 USB 设备', attaching: '正在连接到虚拟机',
@@ -107,6 +119,11 @@
   let session = null;
   let scanError = '';
   let scanning = false;
+  let setup = {};
+
+  function preparing() {
+    return setup.phase === 'downloading' || setup.phase === 'installing';
+  }
 
   function tr(key, values = {}) {
     return (strings[lang][key] || strings.en[key] || key)
@@ -150,6 +167,7 @@
     devices = result.devices || [];
     scanError = result.scan_error || '';
     scanning = result.scanning;
+    setup = result.setup || {};
   }
 
   async function scan() {
@@ -199,7 +217,8 @@
     if (!rows.length) {
       const empty = document.createElement('p');
       empty.className = 'empty';
-      empty.textContent = scanError || tr(scanning ? 'scanning' : ready ? 'noDevices' : 'setFolder');
+      empty.textContent = setup.phase ? tr(setup.phase, {percent: setup.percent || 0})
+        : scanError || tr(scanning ? 'scanning' : ready ? 'noDevices' : 'setFolder');
       deviceList.replaceChildren(empty);
       return;
     }
@@ -233,9 +252,10 @@
   }
 
   function render() {
-    folder.disabled = busy || !!session?.active;
-    save.disabled = busy || !!session?.active || !folder.value.trim();
-    refresh.disabled = busy || scanning;
+    folder.disabled = busy || preparing() || !!session?.active;
+    save.disabled = folder.disabled || !folder.value.trim();
+    refresh.disabled = busy || scanning || preparing();
+    refresh.textContent = tr(setup.phase && !preparing() ? 'retry' : 'refresh');
     vm.disabled = busy || !!session?.active || vms.length === 0;
     renderDevices();
     renderStatus();
@@ -303,7 +323,7 @@
   refresh.addEventListener('click', () => { void act(scan); });
   vm.addEventListener('change', render);
   setInterval(async () => {
-    if (!started || busy || polling || (!session?.active && !scanning)) return;
+    if (!started || busy || polling || (!session?.active && !scanning && !preparing())) return;
     polling = true;
     const before = revision;
     try {

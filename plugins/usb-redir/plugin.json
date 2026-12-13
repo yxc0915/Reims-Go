@@ -1,17 +1,17 @@
 {
   "schema": 1,
   "id": "reimscommunity.usb-redir",
-  "version": "0.1.0-alpha.1",
+  "version": "0.1.0-alpha.2",
   "name": {"zh-CN": "USB 直通（原生）", "en-US": "Native USB Passthrough"},
   "description": {
-    "zh-CN": "将可用的 Windows USB 设备连接到运行中的 Reims 虚拟机。",
-    "en-US": "Connect available Windows USB devices to a running Reims virtual machine."
+    "zh-CN": "将 Windows USB 设备连接到运行中的 Reims 虚拟机。首次打开面板时会从 GitHub 下载缺少的助手（约 127 MB）。",
+    "en-US": "Connect Windows USB devices to a running Reims VM. On first use, the panel downloads the helper from GitHub if needed (about 127 MB)."
   },
   "license": "Apache-2.0",
   "engines": {"reims-go": ">=0.2.12", "pluginApi": "^1.0.0", "uiApi": "^1.0.0 || ^2.0.0", "bridgeApi": "^1.0.0"},
   "platforms": ["windows-x64"],
   "entry": {"sidecar": "reims-usb-redir.exe", "panelDir": "panel"},
-  "permissions": ["vm:read", "ui:slot", "fs:plugin_data", "process:spawn"],
+  "permissions": ["vm:read", "ui:slot", "fs:plugin_data", "process:spawn", "net:https://github.com"],
   "contributes": {
     "panels": [{
       "id": "usb-redir",
